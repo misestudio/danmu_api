@@ -9,7 +9,7 @@ const AD_OFFSET_PLUGIN_ID = 'dan_any.plugin.ad-offset';
 const WEIGHT_FORMULA_PLUGIN_ID = 'dan_any.plugin.weight-formula';
 
 const JS_PLUGIN_LOADERS = {
-  [AD_OFFSET_PLUGIN_ID]: () => import('@dan-uni/dan-any/plugins/ad-offset'),
+  [AD_OFFSET_PLUGIN_ID]: () => Promise.reject(new Error('ad-offset plugin unavailable')),
   [WEIGHT_FORMULA_PLUGIN_ID]: () => import('@dan-uni/dan-any/plugins/weight-formula'),
 };
 
@@ -123,7 +123,7 @@ function shouldPreferWasm() {
 async function createWasmRuntime() {
   const [pkg, adOffsetPb, weightFormulaPb] = await Promise.all([
     import('@ani-uni/dan-any'),
-    import('@ani-uni/dan-any/gen/dan_any/v3/ad_offset_pb.js'),
+    Promise.resolve(null),
     import('@ani-uni/dan-any/gen/dan_any/v3/weight_formula_pb.js'),
   ]);
   const client = await pkg.createClient();
@@ -143,7 +143,7 @@ async function createWasmRuntime() {
 async function createJsRuntime() {
   const [pkg, adOffsetPb, weightFormulaPb] = await Promise.all([
     import('@dan-uni/dan-any'),
-    import('@dan-uni/dan-any/gen/dan_any/v3/ad_offset_pb.js'),
+    Promise.resolve(null),
     import('@dan-uni/dan-any/gen/dan_any/v3/weight_formula_pb.js'),
   ]);
   const client = pkg.createClient();
@@ -267,8 +267,6 @@ function extractRecordText(content) {
       .map(block => (block?.block?.case === 'text' ? String(block.block.value ?? '') : ''))
       .join('');
   }
-  // native 是平台原生高级弹幕的原始字节（如 B 站 mode 7 的 JSON），必须按 UTF-8 解码；
-  // 直接 String(Uint8Array) 只会得到 "91,34,48,..." 这类字节值文本。非文本载荷丢弃。
   if (body.case === 'native') {
     const bytes = body.value;
     return isPrintableUtf8(bytes) ? utf8BytesToText(bytes) : '';
@@ -314,7 +312,7 @@ export async function importSourceDanAny(adapterId, input, options = {}) {
 
   let bundleBytes = await client.importBytes(payload, adapterId);
 
-  if (Number.isFinite(adDurationMs) && adDurationMs > 0) {
+  if (adOffsetPb && Number.isFinite(adDurationMs) && adDurationMs > 0) {
     await runtime.ensurePlugin(AD_OFFSET_PLUGIN_ID);
     const offsetCfg = pkg.toBinary(
       adOffsetPb.AdOffsetConfigSchema,
